@@ -1,5 +1,5 @@
 # wrangle mod dev data
-# 2026-05-05
+# 2026-12-03
 
 # summary fns and etc for mod data
 
@@ -23,19 +23,19 @@ CalcDevSS <- function(long_df){
   long_df %>%
     filter(trt.type == "dev") %>%
     group_by(across(c(starts_with("trt"), instar, #is.sup
-                      )), .add = TRUE) %>%
+    )), .add = TRUE) %>%
     mutate(logmass = log(mass),
            mass_g = mass/1000,
            # mass = case_when(instar %in% c("pupa", "eclose") ~ mass/1000,
            #                  TRUE ~ mass),
            devrate = 1/tt
-           ) %>%
+    ) %>%
     summarise(n = n(),
               across(.cols = c(mass, mass_g, logmass, tt, devrate),
                      .fns = list(avg = ~ mean(.x, na.rm = TRUE),
                                  se = se),
                      .names = "{.fn}.{.col}")
-              ) %>%
+    ) %>%
     ungroup()
 }
 
@@ -56,23 +56,23 @@ CalcSurvSS <- function(wide_df){
               se.ec = seprop(prop.ec, n.pup)) %>%
     ungroup() %>% 
     pivot_longer(cols = starts_with(c(#"n.", 
-                                      "prop.", "se.")),
-                 names_to = c(".value", "instar"),
-                 names_sep = "\\.") %>%
     mutate(instar = factor(instar, levels = c("5th", "pup", "ec")),
            n = case_when(instar %in% c("5th", "pup") ~ as.numeric(N),
-                             instar == "ec" ~ n.pup),
+      "prop.", "se.")),
+      names_to = c(".value", "instar"),
+      names_sep = "\\.") %>%
+                         instar == "ec" ~ n.pup),
            # # drop data pts for prop ec where 0 pupa survived
            # across(c("prop", "se"), ~ case_when(instar == "ec" & trt == 433 ~ NA_real_,
            #                                     TRUE ~ as.numeric(.x)))
-           )
+    )
 }
 
 CalcOutcomesSS <- function(wide_df){
   wide_df %>%
     filter(trt.type == "dev",
            !is.na(is.pup) # omit in-progress bugs
-           ) %>%
+    ) %>%
     group_by(across(starts_with(c("trt"))), .add = TRUE) %>%
     summarise(tot_N = n(),
               N_pmd = sum(is.pup == 0 #& is.sup == 0
@@ -84,7 +84,7 @@ CalcOutcomesSS <- function(wide_df){
               sup_pmd = sum(is.sup == 1 & is.pup == 0, na.rm = TRUE),
               sup_pup = sum(is.sup == 1 & is.pup == 1, na.rm = TRUE),
               sup_LPI = sum(is.sup == 1 & is.pup == 2, na.rm = TRUE),
-              ) %>%
+    ) %>%
     pivot_longer(cols = starts_with(c("N_", "sup_")),
                  names_to = c("type", "outcome"),
                  values_to = "n",
@@ -93,27 +93,27 @@ CalcOutcomesSS <- function(wide_df){
                             type == "sup" ~ n/tot_sup),
            type = factor(type, levels = c("N", "sup")),
            outcome = factor(outcome, levels = c("sup", "pup", "LPI", "pmd")))
-    
-    # ## this is what i envision, count-wise
-    # group_by(across(starts_with(c("trt", "is.")))) %>%
-    # summarise(N = n()) %>%
-    # drop_na(is.pup) 
-    
-    # ## old...
-    # group_by(across(starts_with(c("trt", "is.")))) %>%
-    # summarise(N_all = n(),
-    #           N_pmd = sum(is.pup == 0, na.rm = TRUE),
-    #           not_sup = sum(is.sup == 0, na.rm = TRUE),
-    #           is_sup = sum(is.sup == 1, na.rm = TRUE),
-    #           is_pup = sum(is.pup == 1, na.rm = TRUE),
-    #           is_LPI = sum(is.LPI == 1, na.rm = TRUE),
-    #           ) %>%
-    # ungroup() %>%
-    # drop_na(is.pup) #%>%
-    # # pivot_longer(cols = starts_with(c("not_", "is_")),
-    # #              names_to = c("status", "outcome"),
-    # #              values_to = "n",
-    # #              names_sep = "_")
+  
+  # ## this is what i envision, count-wise
+  # group_by(across(starts_with(c("trt", "is.")))) %>%
+  # summarise(N = n()) %>%
+  # drop_na(is.pup) 
+  
+  # ## old...
+  # group_by(across(starts_with(c("trt", "is.")))) %>%
+  # summarise(N_all = n(),
+  #           N_pmd = sum(is.pup == 0, na.rm = TRUE),
+  #           not_sup = sum(is.sup == 0, na.rm = TRUE),
+  #           is_sup = sum(is.sup == 1, na.rm = TRUE),
+  #           is_pup = sum(is.pup == 1, na.rm = TRUE),
+  #           is_LPI = sum(is.LPI == 1, na.rm = TRUE),
+  #           ) %>%
+  # ungroup() %>%
+  # drop_na(is.pup) #%>%
+  # # pivot_longer(cols = starts_with(c("not_", "is_")),
+  # #              names_to = c("status", "outcome"),
+  # #              values_to = "n",
+  # #              names_sep = "_")
 }
 
 
@@ -130,8 +130,8 @@ CalcTDTSS <- function(wide_df){
     rename(exit = tt.pmd) %>%
     # TODO group by cohort?
     group_by(across(c(starts_with("trt"), "instar", #"cohort"
-                      )),
-             .add = TRUE) %>% 
+    )),
+    .add = TRUE) %>% 
     summarise(n = n(),
               across(.cols = c(mass, dmass, rmass, pmass, exit),
                      .fns = list(avg = ~ mean(.x, na.rm = TRUE),
