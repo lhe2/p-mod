@@ -7,6 +7,8 @@ for some pre-cleaning of modeling data from googlesheets
 
 re-run whenever the gsheets gets updated
 
+LAST RUN: 2026-12-03
+
 # loading & init
 
 ```{r message = FALSE}
@@ -31,9 +33,19 @@ df <- raw
 # format numeric and date cols
 df <- df %>%
   mutate(across(starts_with("date."), ~ str_c(., "/2026")),
-         across(starts_with("date"), as.Date, format = "%m/%d/%Y"),
-         across(c("id", starts_with(c("mass", "date"))), as.numeric)) %>% 
-  rename_with(~ paste0("j", .x), starts_with("date"))
+         across(starts_with("date"), ~ as.Date(.x, format = "%m/%d/%Y")),
+         across(c("id", starts_with(c("mass", "date"))), ~ as.numeric(.x))) %>% 
+  rename_with(., ~paste0("j", .), starts_with("date."))
+```
+
+```{r}
+# minor fixes from the notes
+
+df <- df %>%
+  # drop inaccurate(?) eclosion date for things found in the pupal box but keep the weight for binaries later
+  mutate(jdate.eclose = case_when(!is.na(notes) ~ NA_real_,
+                                  TRUE ~ jdate.eclose)
+         )
 ```
 
 
@@ -45,9 +57,8 @@ today <- format(Sys.time(), "%y%m%d-%H%M")
 export <- df %>%
   select(-c(starts_with(c("h", "time", "notes")), matches(".*\\.st"),
             #if.ignore,
-            jdate.cup, jdate.10, jdate.15, jdate.to25,
-            jdate.ppd, 
-            # TODO deal w these later
+            #jdate.cup, jdate.to25, jdate.ppd, # TODO deal w these later
+            jdate.10, jdate.15,
             ))
 
 write.csv(raw, file = paste0(here("data/raw/"), "dev", today, ".csv"), row.names = FALSE)
