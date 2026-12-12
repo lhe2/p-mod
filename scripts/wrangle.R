@@ -16,7 +16,9 @@ TidyToLong <- function(wide_df){
     # originally from the tidy script...
     # (add extra cols to pivot around as needed?)
     pivot_longer(cols = c(starts_with(c("jdate", "mass", "tt",
-                                      "ratio")), -jdate.transfer),
+                                      "ratio", "n."
+                                      )), 
+                          -jdate.transfer),
                  names_to = c(".value", "instar"),
                  values_drop_na = TRUE,
                  names_pattern = ("([a-z]*\\d*)\\.(\\d*[a-z|A-Z]*\\d*)")
@@ -53,13 +55,27 @@ CalcDevSS <- function(long_df){
            mass_g = mass/1000,
            # mass = case_when(instar %in% c("pupa", "eclose") ~ mass/1000,
            #                  TRUE ~ mass),
+           N = n(),
+           # TODO only works if n alrdy exists...
+           n = case_when(!is.na(n) ~ n,
+                         TRUE ~ N),
     ) %>%
-    summarise(n = n(),
-              across(.cols = c(contains(c("mass", "ratio")), tt),
-                     .fns = list(avg = ~ mean(.x, na.rm = TRUE),
-                                 se = se),
-                     .names = "{.fn}.{.col}")
-    ) %>%
+    mutate(across(.cols = c(contains(c("mass", "ratio")), tt),
+                  .fns = list(avg = ~ mean(.x, na.rm = TRUE),
+                              se = se),
+                  .names = "{.fn}.{.col}")) %>%
+    select(c(starts_with("trt"), instar, "N", "n",
+                         starts_with(c("avg.", "se.")))) %>%
+    distinct() %>%
+    # # skip the summarise to account for per-instar n
+    # summarise(
+    #           # n = case_when(!is.na(n) ~ n,
+    #           #               TRUE ~ n()), # TODO doesnt rly work correctly stages w dead bugs..
+    #           across(.cols = c(contains(c("mass", "ratio")), tt),
+    #                  .fns = list(avg = ~ mean(.x, na.rm = TRUE),
+    #                              se = se),
+    #                  .names = "{.fn}.{.col}")
+    # ) %>%
     ungroup() #%>%
     # mutate(instar = factor(instar, levels = c("pmd","hatch", "2nd", "3rd", "4th", "5th", "6th", "wander", "pupa", "eclose",
     #                                           "0h", "24h", "48h", "overall")))
