@@ -1,6 +1,6 @@
 ---
 title: "tidy mod dev"
-date: "2026-05-05"
+date: "2026-12-03"
 ---
 
 # # preamble
@@ -28,7 +28,7 @@ knitr::purl("tidy.Rmd", here::here("scripts/R/tidy.R")) # purl current script
 ```{r load libs}
 library(tidyverse)
 library(here)
-
+ 
 # load other libs if needed but this is usually all you need
 ```
 
@@ -40,24 +40,30 @@ df_import <- read.csv(here("data/clean/dev.csv"), header = TRUE)
 # # futzing
 ```{r filtering and removing}
 df_filtered <- df_import %>%
-  # filter out early deaths, slow/wimpy 2nds/3rds
-  filter(#!(if.ignore == "lost"), # wip LOL
+  # filter out misc/early deaths, slow/wimpy 2nds/3rds
+  filter(is.na(if.ignore),
          !((!is.na(jdate.pmd) & is.na(jdate.3rd)) &
              (jdate.pmd - jdate.hatch < 3 | jdate.pmd - jdate.2nd > 4)),
+         # NOTE above: is this just things that are is.na(trt.type) lol
          !(jdate.2nd - jdate.hatch > 4 | jdate.3rd - jdate.2nd > 4),
          ) %>%
-  # drop LPI/day-of death masses (not accurate)
-  mutate(mass.24h = case_when(jdate.pmd == jdate.transfer + 1 ~ NA_real_,
+  # fixes
+  mutate(
+         # drop LPI/day-of death masses (not accurate)
+         mass.24h = case_when(jdate.pmd == jdate.transfer + 1 ~ NA_real_,
                               TRUE ~ mass.24h),
          mass.48h = case_when(jdate.pmd == jdate.transfer + 2 ~ NA_real_,
                               TRUE ~ mass.48h),
          mass.pupa = case_when(!is.na(jdate.LPI) ~ NA_real_,
-                               TRUE ~ mass.pupa)
+                               TRUE ~ mass.pupa),
+         # drop sexes for LPIs
+         sex = case_when(!is.na(jdate.LPI) ~ NA_character_,
+                         TRUE ~ sex)
          )
 ```
 
 ```{r col creation}
-# rename cols; generate trt binaries
+# rename cols; generate trt/dev binaries
 df_cleaned <- df_filtered %>%
     rename(trt = treatment) %>%
     mutate(
@@ -67,16 +73,13 @@ df_cleaned <- df_filtered %>%
       trt.minT = as.numeric(str_sub(trt, 2)),
       trt.meanT = (trt.maxT + trt.minT)/2,
       trt.flucT = (trt.maxT - trt.minT)/2,
-      ## pct change
-      pmass.24h = (mass.24h - mass.0h)/mass.24h,
-      pmass.48h = (mass.48h - mass.24h)/mass.24h,
       
-      ## mass difference
-      dmass.24h = mass.24h - mass.0h,
-      dmass.48h = mass.48h - mass.24h,
-      ## mass ratio
-      rmass.24h = mass.24h/mass.0h,
-      rmass.48h = mass.48h/mass.24h,
+      # trt types
+      # trt.initial = case_when(cohort == "A" & !is.na(jdate.transfer) ~ 48,
+      #                          cohort != "A" & !is.na(jdate.transfer) ~ 24),
+      # lowkey dont need th below: just look for !is.na(jdate.transfer)
+      # trt.type = case_when(trt.type == "dev" ~ "ctrl",
+      #                      trt.type == "tdt" ~ "expt"),
       
       # dev binaries
       is.pup = case_when(!is.na(jdate.pupa) ~ 1,
@@ -84,12 +87,17 @@ df_cleaned <- df_filtered %>%
                          !is.na(jdate.pmd) ~ 0),
       is.sup = case_when(!is.na(jdate.6th) ~ 1,
                          is.na(jdate.6th) & !is.na(jdate.wander) ~ 0),
-      is.ec = case_when(!is.na(jdate.eclose) ~ 1,
+      is.ec = case_when(!is.na(jdate.eclose) | !is.na(mass.eclose) ~ 1, # for the things that eclosed in the box
                         # !is.na(jdate.pupa) & 
                         #   (is.na(jdate.eclose) | !is.na(jdate.ppd)) ~ 0,
                         #!is.na(jdate.LPI) ~ NA_real_,
-                        !is.na(jdate.pupa) & is.na(jdate.LPI) & is.na(jdate.eclose) ~ 0
-                        ),
+                        (!is.na(jdate.pupa) & is.na(jdate.LPI) & is.na(jdate.eclose)) | (!is.na(jdate.pupa) & !is.na(jdate.ppd)) ~ 0),
+      
+      # misc dev notes/bins
+      is.to25 = case_when(!is.na(jdate.to25) ~ 1,
+                          !is.na(jdate.pupa) & is.na(jdate.to25) ~ 0),
+      if.cup = case_when(jdate.cup - jdate.pupa >= 15 ~ "d15",
+                            jdate.cup - jdate.pupa < 15 ~ "d10"),
        
       # dev time points
       ## tdt
@@ -105,11 +113,28 @@ df_cleaned <- df_filtered %>%
       tt.pupa = case_when(!is.na(jdate.pupa) ~ jdate.pupa - jdate.hatch,
                           !is.na(jdate.LPI) ~ jdate.LPI - jdate.hatch),
       tt.eclose = jdate.eclose - jdate.pupa,
-      tt.pmd = case_when(!is.na(jdate.transfer) ~ jdate.pmd - jdate.transfer, # tdt
-                         TRUE ~ jdate.pmd - jdate.hatch), # dev
-      ## TODO "tt exit = when pup or died?)
-    )
-
+      tt.pmd = jdate.pmd - jdate.hatch,
+      
+      # tt.pmd = case_when(!is.na(jdate.transfer) ~ jdate.pmd - jdate.transfer, # tdt
+      #                    TRUE ~ jdate.pmd - jdate.hatch, # dev
+      #                    ), # for when filtering by dev/tdt
+      
+      ## TODO tt exit = when pup or died?
+      tt.exit = case_when(#should be for dev
+                          !is.na(jdate.eclose) ~ jdate.eclose - jdate.hatch,
+                          !is.na(jdate.ppd) ~ jdate.ppd - jdate.hatch,
+                          !is.na(jdate.LPI) ~ jdate.LPI - jdate.hatch,
+                          !is.na(jdate.pmd) ~ jdate.pmd - jdate.hatch),
+      # exit for exptal
+      tt.exit40 = case_when(!is.na(jdate.transfer) ~ jdate.pmd - jdate.transfer)
+      ) %>%
+  
+  # other cleanup
+  mutate(
+         # drop inaccurate masses of things that eclosed in the box
+         mass.eclose = case_when(is.na(jdate.eclose) ~ NA_real_,
+                                 TRUE ~ mass.eclose)
+         )
 ```
 
 # # export
@@ -118,16 +143,21 @@ prep for final export. just export as `df_tidy` so can be made available immedia
 ```{r}
 dfs_tidy <- list(
   wide = df_cleaned %>%
-    select(-c(jdate.transfer, if.ignore)),
+    select(-c(#jdate.transfer, 
+              trt.type, if.ignore))#,
   
-  long = df_cleaned %>%
-    pivot_longer(cols = starts_with(c("jdate", "mass", "tt", 
-                                      "pmass", "dmass", "rmass")),
-                 names_to = c(".value", "instar"),
-                 values_drop_na = TRUE,
-                 names_pattern = ("([a-z]*\\d*)\\.(\\d*[a-z|A-Z]*)")) %>%
-    filter(!(instar %in% c("transfer", "10", "15", "cup", "to25")))
-)
+  # # dont rly need if doing this in the wrangle LOL
+  # long = df_cleaned %>%
+  #   pivot_longer(cols = c(starts_with(c("jdate", "mass", "tt" 
+  #                                     )), -jdate.transfer),
+  #                names_to = c(".value", "instar"),
+  #                values_drop_na = TRUE,
+  #                names_pattern = ("([a-z]*\\d*)\\.(\\d*[a-z|A-Z]*)")) %>%
+  #   filter(!(instar %in% c("transfer", "10", "15", "cup", "to25"
+  #                          #"ppd"
+  #                          )))
+  # # TODO add instar levels
+  )
 ```
 
 
