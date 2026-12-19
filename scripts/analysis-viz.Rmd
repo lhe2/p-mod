@@ -547,5 +547,540 @@ df %>%
 ```
 
 
+# # exptal #
+
+# plot fn
+
+```{r}
+PlotDevExpt <- function(x){
+  x %>%
+    ggplot(aes(y = avg, x = trt.maxT,
+               shape = trt.flucT, lty = trt.flucT, #color = trt.meanT,
+             group = trt.flucT,)) +
+    geom_point(size = 2) +
+  geom_line() +
+    geom_errorbar(aes(ymax = avg + se,
+                      ymin = avg - se),
+                  width = 0.25, lty = "solid", show.legend = FALSE) +
+  geom_text(aes(label = n),
+            vjust = -0.2, hjust = -0.3, show.legend = FALSE) +
+  scale_shape_manual(values = p_scales$shp_flucT) +
+  # facet_grid(~instar, labeller = labeller(instar = p_scales$facs_instars)
+  # ) +
+    # labs(x = p_scales$lab_maxT,
+    #    shape = p_scales$lab_flucT, lty = p_scales$lab_flucT) +
+    theme_bw()
+}
+```
+
+# pre-transfer big 3
+
+## prep fn
+
+```{r}
+.prepfn <- function(x){
+  x %>%
+    #dfs_tidy$wide %>%
+    TidyToLong() %>%
+    CalcDevSS() %>% SSToLong() %>% #View()
+    filter(instar == "3rd")
+}
+```
+
+## figs
+```{r}
+# things to 3rd (before transfer)
+
+## survival
+p <- list_modify(
+  p,
+  all_surv3rd = 
+    dfs_tidy$wide %>%
+    CalcSurvSS() %>% #View()
+    filter(instar %in% c("3rd")) %>%
+    PlotDevExpt() +
+    # geom_text(aes(label = N),
+    #           vjust = -0.3, hjust = -0.3, show.legend = FALSE) +
+    labs(y = "prop survived") #+
+    #ylim(c(0, 1))
+)
+
+p$all_surv3rd
+
+## dev time
+p <- list_modify(
+  p,
+  all_dev3rd =
+    dfs_tidy$wide %>%
+    .prepfn() %>%
+    filter(response == "tt") %>%
+    PlotDevExpt() +
+    labs(y = "days")
+)
+
+p$all_dev3rd
+
+## mass
+p <- list_modify(
+  p,
+  all_mass3rd =
+    dfs_tidy$wide %>%
+    .prepfn() %>%
+    filter(response == "mass") %>%
+    PlotDevExpt() +
+    labs(y = "mass (mg)")
+)
+
+p$all_mass3rd
+```
+
+## patchwork
+
+```{r}
+(p$all_surv3rd +
+   ylim(c(0,1.05))) +
+  p$all_dev3rd +
+  p$all_mass3rd +
+  plot_layout(axes = "collect_x", guides = "collect",
+  ) &
+  theme(legend.position = "bottom",
+        legend.margin = margin(),
+        legend.box = "vertical",
+  ) &
+  labs(x = p_scales$lab_maxT,
+       lty = p_scales$lab_flucT, shape = p_scales$lab_flucT,
+       #fill = p_scales$lab_meanT
+  )
+
+#ResToFig("all_big3")
+  
+```
+
+
+# post-transfer big 3 (ish)
+
+## prep fn
+```{r}
+.prepfn <- function(x){
+  x %>%
+    #dfs_tidy$wide %>%
+    group_by(trt) %>%
+    mutate(
+      # per instar stuff for exptal bugs
+      across(.cols = c("mass.0h", "mass.24h", "mass.48h",
+                       "tt.exit40"),
+             .fns = ~ sum(!is.na(.x)),
+             .names = "{sub('mass|tt', 'n', col)}")
+    ) %>%
+    ungroup() %>%
+    mutate(
+      ratio.overall = 
+        case_when(
+          !is.na(mass.48h) ~ log(mass.48h)/log(mass.0h),
+          FALSE ~ log(mass.24h)/log(mass.0h)
+          ),
+      ratio.24h = log(mass.24h)/log(mass.0h),
+      ratio.48h = log(mass.48h)/log(mass.24h),
+    ) %>% #View()
+    TidyToLong() %>% #View()
+    CalcDevSS() %>% SSToLong() %>% #View()
+    filter(instar %in% c("0h", "24h", "48h", "overall", "exit40")) %>%
+    mutate(instar = factor(instar, levels = c("0h", "24h", "48h", "overall", "exit40"))) 
+}
+```
+
+
+## exit time
+```{r}
+# exit time (transfer to death, i.e. total time at 40C)
+p <- list_modify(
+  p,
+  expt_exittime = 
+    dfs_tidy$wide %>%
+  .prepfn() %>% #View()
+  filter(response == "tt",
+         instar == "exit40") %>%
+  PlotDevExpt() +
+    aes(shape = trt.maxT) +
+  labs(y = "days at 40C") +
+    scale_shape_manual(values = p_scales$shp_maxT)
+)
+
+p$expt_exittime
+```
+
+## mass ratios
+```{r}
+p <- list_modify(
+  p,
+  # raw mass
+  expt_massraw = 
+    dfs_tidy$wide %>%
+    .prepfn() %>% #View()
+    filter(instar %in% c("0h", "24h", "48h") & response == "mass") %>%
+    PlotDevExpt() +
+    aes(x = instar, group = trt, shape = trt.maxT) +
+    labs(y = "mass (mg)",
+         x = "hrs after transfer") +
+    scale_x_discrete(labels = c("0h" = "0", "24h" = "24", "48h" = "48")) +
+    scale_shape_manual(values = p_scales$shp_maxT),
+  
+  # mass ratios
+  ## (this is meh... lol)
+  expt_massrat = 
+    dfs_tidy$wide %>%
+    .prepfn() %>% #View()
+    filter(instar %in% c(#"overall", # TODO N isnt right...
+                         "24h", "48h") & response == "ratio") %>%
+    PlotDevExpt() +
+    aes(shape = trt.maxT) +
+    facet_wrap(~ instar, 
+               labeller = as_labeller(c(`24h` = "24h/0h", `48h` = "48h/24h",
+                                        `overall` = "final / 0h"
+    ))) +
+    labs(y = "ln[time 2] / ln[time 1]",
+         shape = p_scales$lab_maxT,
+         lty = p_scales$lab_flucT,
+         x = p_scales$lab_maxT) +
+    scale_shape_manual(values = p_scales$shp_maxT) +
+    theme(legend.position = "bottom",
+            legend.margin = margin(),
+            legend.box = "vertical")
+)
+
+p$expt_massraw
+p$expt_massrat
+
+#ResToFig("expt_massratio")
+```
+
+```{r eval = FALSE}
+
+# 2x2 raw masses 
+dfs_tidy$wide %>%
+  group_by(trt) %>%
+  mutate(n.3rd = sum(!is.na(mass.3rd)),
+         n.24h = sum(!is.na(mass.24h)), # but note this is missed for earlier bugs
+         n.48h = sum(!is.na(mass.48h))) %>%
+  ungroup() %>%
+  TidyToLong() %>%
+  CalcDevSS() %>% SSToLong() %>% #View()
+  filter(instar %in% c("3rd", "24h", "48h") 
+         & response == "mass") %>% 
+    mutate(instar = factor(instar, levels = c("3rd", "24h", "48h"))) %>% #View()
+  
+  ggplot(aes(y = avg, x = trt.maxT, 
+             shape = trt.flucT, lty = trt.flucT, #color = trt.meanT,
+             group = trt.flucT,
+  )) +
+  geom_point(size = 2) +
+  geom_line() +
+  geom_errorbar(aes(ymax = avg + se,
+                    ymin = avg - se),
+                width = 0.25, lty = "solid", show.legend = FALSE) +
+  geom_text(aes(label = n),
+            vjust = -0.2, hjust = -0.3, show.legend = FALSE) +
+  scale_shape_manual(values = p_scales$shp_flucT) +
+  facet_wrap(~instar, 
+             labeller = labeller(
+               instar = 
+                 c("3rd" = "at transfer",
+                   "24h" = "24h after\ntransfer",
+                   "48h" = "48h after\ntransfer")
+             ),
+             nrow = 1
+  ) +
+  labs(y = "mass (mg)",
+       x = p_scales$lab_maxT,
+       shape = p_scales$lab_flucT, lty = p_scales$lab_flucT) +
+  theme(legend.position = "bottom") +
+  theme_bw()
+
+ResToFig("expt_2x2mass")
+```
+
+## patchwork
+```{r}
+(p$expt_exittime +
+   labs(x = p_scales$lab_maxT)) +
+  p$expt_massraw +
+    plot_layout(axes = "collect", guides = "collect",
+              ) &
+  theme(legend.position = "bottom",
+        legend.margin = margin(),
+        legend.box = "vertical") &
+  labs(shape = p_scales$lab_maxT,
+       lty = p_scales$lab_flucT)
+
+#ResToFig("expt_40C-big3")
+```
+
+
+
+# mortality
+
+## props
+```{r}
+p <- list_modify(
+  p,
+  expt_mortprops =
+    dfs_tidy$wide %>%
+  filter(!is.na(jdate.transfer)) %>%
+  mutate(in.1d = case_when(tt.exit40 == 1 ~ 1,
+                            TRUE ~ 0,),
+         in.2d = case_when(tt.exit40 == 2 ~ 1,
+                             TRUE ~ 0),
+         in.3d = case_when(tt.exit40 == 3 ~ 1,
+                             TRUE ~ 0),
+         in.4d = case_when(tt.exit40 == 4 ~ 1,
+                             TRUE ~ 0),
+         in.5d = case_when(tt.exit40 == 5 ~ 1,
+                             TRUE ~ 0),
+         in.6d = case_when(tt.exit40 >= 6 ~ 1,
+                             TRUE ~ 0)
+         ) %>%
+  group_by(across(starts_with("trt"))) %>%
+  summarise(N = n(),
+            across(.cols = starts_with("in."),
+                   .fns = sum,
+                   .names = "{sub('in', 'died', col)}"),
+            across(.cols = starts_with("died."),
+                   .fns = ~ .x / N,
+                   .names = "{sub('died', 'prop', col)}")
+           ) %>%
+  pivot_longer(cols = starts_with("prop"),
+               names_to = c(".value", "stage"),
+               names_sep = "\\.") %>%
+  mutate(stage = factor(stage),
+         stage = fct_relevel(stage, rev)) %>%
+  
+  # plot
+  ggplot(aes(y = prop, x = trt.meanT,
+               fill = stage)) +
+    geom_col(position = "stack") +
+  geom_text(data = . %>% distinct(N, .by = trt, .keep_all = TRUE), 
+            mapping = aes(label = N, y = 1.05)) +
+  scale_fill_manual(values = c("6d" = "#084594",
+                               "5d" = "#2171B5", 
+                               "4d" = "#4292C6", 
+                               "3d"= "#6BAED6",
+                               "2d" = "#9ECAE1",
+                               "1d"= "#C6DBEF"),
+                    labels = c("6d"=">6", 
+                               "5d"="5", 
+                               "4d"="4",
+                               "3d"="3", 
+                               "2d"="2",
+                               "1d"="1")
+                    ) +
+  scale_x_discrete(labels = p_scales$labs_mean) +
+  labs(y = "proportion", x = "trt (max)",
+       fill = "days survived\nat 40C") +
+  theme_bw()
+)
+
+p$expt_mortprops
+
+#ResToFig("expt_40C-mortprops")
+```
+
+
+
+## kms pre-transfer (to 3rd)
+
+```{r}
+# fits
+df <- dfs_tidy$wide %>%
+  filter(!is.na(jdate.transfer)) %>%
+  # recode to fit package expectations (death = 1)
+  mutate(status = case_when(!is.na(jdate.3rd) ~ 0,
+                            TRUE ~ 1
+                            ))
+
+mods <- list(
+  h3_maxT = survfit(Surv(tt.3rd, status) ~ trt.maxT + trt.flucT, data = df),
+  h3_meanT = survfit(Surv(tt.3rd, status) ~ trt.meanT + trt.flucT, data = df)
+)
+```
+
+```{r}
+# no one dies LOL this is more of a probability to 3rd??
+# max temp
+
+p <- list_modify(
+  p,
+  expt_kmto3 = 
+    ggsurvplot(mods$h3_maxT, df, 
+               color = "trt.maxT", linetype = "trt.flucT",  
+               #legend.labs = c("max temp", "fluct temp"),
+               #legend = "none",
+               xlab = "Time (days)",
+               ) +
+    scale_color_manual(values = c(`40` = "#E6550D",`33` = "#3182BD"))
+)
+
+p$expt_kmto3
+```
+
+
+## kms post-transfer (to exit)
+
+```{r}
+## fit models
+df <- dfs_tidy$wide %>%
+  filter(!is.na(jdate.transfer)) %>%
+  # recode to fit package expectations
+  mutate(status = case_when(is.pup == 0 ~ 1,
+                            #is.pup == 1 ~ 0
+                            ))
+
+mods <- list(
+  exit_maxT = survfit(Surv(tt.exit40, status) ~ trt.maxT + trt.flucT, data = df),
+  exit_meanT = survfit(Surv(tt.exit40, status) ~ trt.meanT + trt.flucT, data = df)
+)
+
+# too wonky to do stuff w ggsurvplot_list, so just do 1 by 1
+# also, they're all the same fig LOL just colored by diff things.
+```
+
+```{r}
+# max temp
+p <- list_modify(
+  p,
+  expt_kmtoexit = 
+    ggsurvplot(mods$exit_maxT, df, 
+           color = "trt.maxT", linetype = "trt.flucT",          
+           xlab = "Time (days)") +
+    scale_color_manual(values = c(`40` = "#E6550D",`33` = "#3182BD"))
+)
+
+p$expt_kmtoexit
+```
+
+## patchwork
+```{r}
+# kms only
+## not sure how to get rid of the other strata...
+# (p$expt_kmto3$plot +
+#    theme(legend.position = "none"))  +
+#   (p$expt_kmtoexit$plot +
+#      theme(legend.position = "bottom")) +
+#   plot_layout(guides = "collect", 
+#               axes = "collect")
+
+(p$expt_kmto3$plot)  +
+  (p$expt_kmtoexit$plot) &
+  plot_layout(guides = "collect", 
+              axes = "collect") &
+  theme(legend.position = "bottom")
+   
+
+# kms + surv props
+## rly ugly placement tho
+(p$expt_kmto3$plot)  +
+  (p$expt_kmtoexit$plot) +
+  p$expt_mortprops &
+  plot_layout(guides = "collect", 
+              axes = "collect") &
+  theme(legend.position = "bottom")
+
+#ResToFig("expt_mort")
+```
+# misc
+
+### exit time vs 24h mass
+
+```{r}
+dfs_tidy$wide %>%
+  filter(!is.na(jdate.transfer)) %>%
+  group_by(across(starts_with("trt"))) %>%
+  summarise(avg.tt = mean(tt.exit40, na.rm = TRUE),
+            se.tt = se(tt.exit40),
+            avg.mass = mean(mass.24h, na.rm = TRUE),
+            se.mass = se(mass.24h)) %>%
+  ggplot(aes(y = avg.tt, x = avg.mass,
+             col = trt.maxT, shape = trt.flucT)) +
+  geom_point(size = 2) +
+  geom_errorbar(aes(ymax = avg.tt + se.tt,
+                    ymin = avg.tt - se.tt)) +
+  geom_errorbar(aes(xmax = avg.mass + se.mass,
+                    xmin = avg.mass - se.mass)) +
+  labs(y = "days survived after transferring",
+       x = "mass 24h after transferring") +
+  theme_bw()
+```
+
+
+### ind dev trajectories (ish)
+```{r}
+## individuals
+dfs_tidy$wide %>%
+  filter(!is.na(jdate.transfer)) %>% 
+  # stdise times
+  mutate(tt.0h = 0,
+         tt.24h = 1,
+         tt.48h = 2) %>%
+  select(c("cohort", "id", starts_with("trt"), contains(c("exit40", "0h", "24h", "48h")))) %>%
+  pivot_longer(cols = ends_with(c("0h", "24h", "48h")),
+               names_to = c(".value", "instar"),
+               names_sep = "\\.") %>%
+  mutate(instar = factor(instar, levels = c("0h", "24h", "48h"))) %>%
+  arrange(desc(tt.exit40)) %>%
+  ggplot(aes(y = mass, x = as.factor(tt), 
+             shape = instar,
+             group = id,
+             col = tt.exit40),
+         ) +
+  geom_point() +
+  geom_line() +
+  facet_wrap(~trt) +
+  scale_color_viridis_c(option = "viridis") +
+  labs(x = "days from transfer") +
+  theme_bw()
+```
+# stats eda (to move..)
+
+```{r}
+# which part of temperature is the best predictor?
+df <- dfs_tidy$wide %>%
+  filter(!is.na(jdate.transfer))
+
+mods <- list(
+  minT0 = lm(tt.pmd ~ trt.minT, data = df),
+  maxT0 = lm(tt.pmd ~ trt.maxT, data = df),
+  meanT0 = lm(tt.pmd ~ trt.meanT, data = df),
+  minT = lm(tt.pmd ~ trt.minT * trt.flucT, data = df),
+  maxT = lm(tt.pmd ~ trt.maxT * trt.flucT, data = df),
+  meanT = lm(tt.pmd ~ trt.meanT * trt.flucT, data = df)
+)
+
+AIC(mods$minT0, mods$maxT0, mods$meanT0) # mean > min > max
+AIC(mods$minT, mods$maxT, mods$meanT) # same
+
+summary(mods$minT)
+summary(mods$maxT)
+summary(mods$meanT)
+```
+
+```{r}
+# does age matter?
+df <- dfs_tidy$wide %>%
+  filter(!is.na(jdate.transfer))
+
+# stats
+mods <- list(
+  m1 = lm(tt.pmd ~ tt.3rd, data = df)
+)
+
+anova(mods$m1) # HOPEFULLY ? NOT?
+
+# viz
+
+df %>%
+  ggplot(aes(y = tt.pmd, x = tt.3rd,
+             shape = trt.flucT, col = trt.maxT, lty = trt.flucT)) +
+  geom_point(position = "jitter") +
+  geom_smooth(method = "lm") +
+  scale_color_hue(direction = -1)
 
 ```
