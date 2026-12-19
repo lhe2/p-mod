@@ -34,6 +34,9 @@ p_scales <- list(
   #shp_flucT = c(`3.5` = 21, `7` = 24), # fillable shapes
   lty_flucT = c(`3.5` = "solid", `7` = "dashed"),
   
+  ## for non-2x2
+  shp_maxT = c(`33` = 16, `40` = 17),
+  
   ## TODO try some other cols lol (magmaish???)
   # for guide overrides
   pal_meanT = c("#FCA50A", "#DD513A", "#932667", "#420A68"), #c("#BDD7E7", "#6BAED6", "#FDBE85", "#FD8D3C"), 

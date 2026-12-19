@@ -62,7 +62,7 @@ CalcDevSS <- function(long_df){
            #               TRUE ~ N),
     ) %>%
     summarise(N = n(),
-              n = mean(n),
+              n = mean(n), # should be a whole number...
               across(.cols = c(contains(c("mass", "ratio")), tt),
                      .fns = list(avg = ~ mean(.x, na.rm = TRUE),
                                  se = se),
@@ -91,7 +91,9 @@ CalcDevSS <- function(long_df){
     # #                              se = se),
     # #                  .names = "{.fn}.{.col}")
     # # ) %>%
-    ungroup() #%>%
+    ungroup() %>%
+    mutate(n = case_when(is.na(n) ~ N,
+                         TRUE ~ n))
     # mutate(instar = factor(instar, levels = c("pmd","hatch", "2nd", "3rd", "4th", "5th", "6th", "wander", "pupa", "eclose",
     #                                           "0h", "24h", "48h", "overall")))
 }
@@ -119,6 +121,7 @@ CalcSurvSS <- function(wide_df){
     pivot_longer(cols = starts_with(c("n.", "prop.", "se."), ignore.case = FALSE),
                  names_to = c(".value", "instar"),
                  names_sep = "\\.") %>%
+    rename(avg = prop) %>%
     mutate(instar = factor(instar, levels = c("3rd", "5th", "pupa", "eclose")),
            N = case_when(instar == "eclose" ~ N.pupa,
                          TRUE ~ N)
@@ -129,78 +132,26 @@ CalcSurvSS <- function(wide_df){
     select(-N.pupa)
 }
 
-CalcOutcomesSS <- function(wide_df){
-  wide_df %>%
-    filter(is.na(jdate.transfer)
-    ) %>%
-    group_by(across(starts_with(c("trt"))), .add = TRUE) %>%
-    summarise(tot_N = n(),
-              N_pmd = sum(is.pup == 0 #& is.sup == 0
-                          , na.rm = TRUE),
-              # TODO fix wonky counting for the N_pup/sup..
-              N_pup = sum(is.pup > 0 & is.sup == 0, na.rm = TRUE),
-              N_sup = sum(is.pup > 0 & is.sup == 1, na.rm = TRUE),
-              tot_sup = sum(is.sup == 1, na.rm = TRUE),
-              sup_pmd = sum(is.sup == 1 & is.pup == 0, na.rm = TRUE),
-              sup_pup = sum(is.sup == 1 & is.pup == 1, na.rm = TRUE),
-              sup_LPI = sum(is.sup == 1 & is.pup == 2, na.rm = TRUE),
-    ) %>%
-    pivot_longer(cols = starts_with(c("N_", "sup_")),
-                 names_to = c("type", "outcome"),
-                 values_to = "n",
-                 names_sep = "_") %>%
-    mutate(prop = case_when(type == "N" ~ n/tot_N,
-                            type == "sup" ~ n/tot_sup),
-           type = factor(type, levels = c("N", "sup")),
-           outcome = factor(outcome, levels = c("sup", "pup", "LPI", "pmd")))
-  
-  # ## this is what i envision, count-wise
-  # group_by(across(starts_with(c("trt", "is.")))) %>%
-  # summarise(N = n()) %>%
-  # drop_na(is.pup) 
-  
-  # ## old...
-  # group_by(across(starts_with(c("trt", "is.")))) %>%
-  # summarise(N_all = n(),
-  #           N_pmd = sum(is.pup == 0, na.rm = TRUE),
-  #           not_sup = sum(is.sup == 0, na.rm = TRUE),
-  #           is_sup = sum(is.sup == 1, na.rm = TRUE),
-  #           is_pup = sum(is.pup == 1, na.rm = TRUE),
-  #           is_LPI = sum(is.LPI == 1, na.rm = TRUE),
-  #           ) %>%
-  # ungroup() %>%
-  # drop_na(is.pup) #%>%
-  # # pivot_longer(cols = starts_with(c("not_", "is_")),
-  # #              names_to = c("status", "outcome"),
-  # #              values_to = "n",
-  # #              names_sep = "_")
-}
-
 
 # tdt summaries ---------------------------------------------------------------
 
-CalcTDTSS <- function(wide_df){
-  wide_df %>%
-    # TODO filter trt.type here or elsewhere?
-    filter(trt.type == "tdt") %>% 
-    select(c("cohort", starts_with("trt"), contains(c("pmd", "0h", "24h", "48h")))) %>%
-    pivot_longer(cols = ends_with(c("0h", "24h", "48h")),
-                 names_to = c(".value", "instar"),
-                 names_sep = "\\.") %>%
-    rename(exit = tt.pmd) %>%
-    # TODO group by cohort?
-    group_by(across(c(starts_with("trt"), "instar", #"cohort"
-    )),
-    .add = TRUE) %>% 
-    summarise(n = n(),
-              across(.cols = c(mass, dmass, rmass, pmass, exit),
-                     .fns = list(avg = ~ mean(.x, na.rm = TRUE),
-                                 se = se),
-                     .names = "{.fn}.{.col}")
-              # avg.delta = mean(mass.change, na.rm = TRUE),
-              # se.delta = se(mass.change),
-              # avg.exit = mean(tt.pmd, na.rm = TRUE),
-              # se.exit = se(tt.pmd)
-    ) %>%
-    ungroup()
-}
+# CalcTDTSS <- function(wide_df){
+#   wide_df %>%
+#     filter(!is.na(jdate.transfer)) %>%
+#     select(c("cohort", starts_with("trt"), contains(c("pmd", "0h", "24h", "48h")))) %>%
+#     pivot_longer(cols = ends_with(c("0h", "24h", "48h")),
+#                  names_to = c(".value", "instar"),
+#                  names_sep = "\\.") %>%
+#     rename(exit = tt.pmd) %>%
+#     # TODO group by cohort?
+#     group_by(across(c(starts_with("trt"), "instar", #"cohort"
+#     )),
+#     .add = TRUE) %>%
+#     summarise(n = n(),
+#               across(.cols = c(mass, exit),
+#                      .fns = list(avg = ~ mean(.x, na.rm = TRUE),
+#                                  se = se),
+#                      .names = "{.fn}.{.col}")
+#     ) %>%
+#     ungroup()
+# }

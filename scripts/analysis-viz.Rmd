@@ -21,6 +21,20 @@ source(here("scripts/wrangle.R"))
 source(here("scripts/viz_utils.R"))
 ```
 
+```{r}
+# other utils
+
+## save figs
+ResToFig <- function(filename){
+  today <- format(Sys.Date(), "%y%m%d")
+  fn <- paste0("~/Documents/repos/phd/mod/figs/", filename, "_", today, ".png")
+  
+  ggsave(filename = here::here(fn), 
+         dpi = "print")
+}
+```
+
+
 ```{r load data}
 # data
 source(here("scripts/R/tidy.R"))
