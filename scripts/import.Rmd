@@ -17,6 +17,8 @@ library(here)
 
 # import
 
+## ntw temps
+
 LAST RUN: 2026-09-14
 
 ```{r}
@@ -24,4 +26,19 @@ read_sheet("https://docs.google.com/spreadsheets/d/1fc1dpmNwZe9cnEd09Bdj9QSeJNNb
                      sheet = "data", col_types = "c") %>%
   drop_na(id) %>%
   write.csv(file = here("data/gsheets-import.csv"), row.names = FALSE)
+```
+
+## wv 395
+
+LAST RUN: 2026-12-10
+
+note: partial data only. see email/`data/` for the full dataset
+
+```{r eval=FALSE}
+read_sheet("https://docs.google.com/spreadsheets/d/1GxVfe2ZnRPNeSQMl6D3yBa1vSNuio4Cz_RNKjuOLr9M/edit?gid=765061426#gid=765061426",
+                     sheet = "All 2025 Data", col_types = "c",
+           range = c("'All 2025 Data'!A:AO")) %>% 
+  drop_na(CID) %>%
+  select(-c(ends_with(c(".time", ".hours")))) %>% # ignore cols J-U
+  write.csv(file = here("data/gsheets-import-wv.csv"), row.names = FALSE)
 ```
